@@ -92,7 +92,7 @@ export async function loadMonth(month) {
  * @param {MonthData} data
  */
 export function renderCalendarMonth(body, data) {
-  const { month, today, dated, spentByDay } = data;
+  const { month, today, dated, done, spentByDay } = data;
   const { from, to } = monthRange(month);
   const maxSpent = Math.max(0, ...spentByDay.values());
   /** @type {Map<string, import('../calendar-events.js').CalEvent[]>} */
@@ -104,7 +104,7 @@ export function renderCalendarMonth(body, data) {
   const offset = weekdayMon0(from);
   for (let i = 0; i < offset; i++) grid.append(el('div'));
   const dayBox = el('div');
-  let selected = dated.find((ev) => /** @type {string} */ (ev.date) >= today)?.date ?? (today >= from && today <= to ? today : null);
+  let selected = (done.some((x) => x.date === today) ? today : null) ?? dated.find((ev) => /** @type {string} */ (ev.date) >= today)?.date ?? (today >= from && today <= to ? today : null);
 
   for (let d = 1; d <= daysInMonth(y, m); d++) {
     const date = `${month}-${String(d).padStart(2, '0')}`;
@@ -150,10 +150,18 @@ export function renderCalendarMonth(body, data) {
     if (!selected) return;
     const dayItems = byDate.get(selected) ?? [];
     const spent = spentByDay.get(selected) ?? 0;
+    const dayDone = done.filter((x) => x.date === selected);
     dayBox.append(el('h2', { class: 'section-title' }, formatDate(selected)));
-    if (!dayItems.length && !spent) {
+    if (!dayItems.length && !spent && !dayDone.length) {
       dayBox.append(el('p', { class: 'muted' }, 'В этот день платежей и поступлений нет.'));
       return;
+    }
+    if (dayDone.length) {
+      dayBox.append(el('div', { class: 'list' }, ...dayDone.map((x) => el('a', { class: 'row', href: x.href },
+        avatar(x.name, { income: x.type === 'income' }),
+        el('div', { class: 'row-main' }, el('div', null, x.name), el('span', { class: 'chip-status chip-received' }, x.type === 'income' ? 'получено' : 'оплачено')),
+        el('div', { class: `row-amount ${x.type}` }, formatWhole(x.type === 'expense' ? -x.amount : x.amount, x.currency)),
+      ))));
     }
     if (spent) dayBox.append(el('a', { class: 'banner', href: `#/operations?month=${month}` }, el('strong', null, `Потрачено: ${money(spent)}`), el('div', { class: 'small' }, 'Открыть операции месяца')));
     if (dayItems.length) {

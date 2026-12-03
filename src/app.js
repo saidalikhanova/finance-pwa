@@ -28,6 +28,7 @@ import { renderSettings } from './views/settings.js';
 import { renderSyncSettings } from './views/sync-settings.js';
 import { startSync } from './sync.js';
 import { generateDue } from './repo/recurring.js';
+import { reassignAdvance } from './repo/operations.js';
 import { todayISO } from './repo/operations.js';
 import { toast } from './ui.js';
 
@@ -80,6 +81,8 @@ seedDefaultCategories()
   .then((n) => {
     if (n) toast(`Создано операций по расписанию: ${n}`);
   })
+  // Оплата, засчитанная за следующий срок вместо текущего (после удаления дубля), возвращается на место
+  .then(() => reassignAdvance())
   .finally(() => {
     start(root, titleEl, backEl);
     // Общие данные: обмен с облаком, если подключено

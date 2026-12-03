@@ -11,7 +11,7 @@ import { compressImage, savePhoto, getPhoto, deletePhoto } from '../photos.js';
 import { getPlanned, markReceived } from '../repo/planned.js';
 import { navigate, goBack } from '../router.js';
 import { getSchedule } from '../repo/recurring.js';
-import { loanDue, settleLoanPayment } from '../repo/loans.js';
+import { loanDue, settleLoanPayment, loanPayments } from '../repo/loans.js';
 import {
   createOperation,
   updateOperation,
@@ -324,9 +324,21 @@ export async function renderOperationForm(root, params, opts = {}) {
   syncAmountWithItems();
   if (isNew && !compact && categorySelect.value) amountInput.focus();
 
+  // Защита от двойного нажатия «Сохранить»
+  let saving = false;
   /** @param {Event} e */
   async function onSubmit(e) {
     e.preventDefault();
+    if (saving) return;
+    saving = true;
+    try {
+      await submit();
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function submit() {
     const items = editor.read();
     // Позиции без привязки к справочнику получают продукт (создаётся при необходимости).
     if (items.some((it) => !it.productId && it.name.trim() && it.categoryId)) {
@@ -367,6 +379,12 @@ export async function renderOperationForm(root, params, opts = {}) {
       toast(typeInput.value === 'income' ? 'Эта дата ещё не наступила. Отметьте поступление, когда деньги придут' : 'Эта дата ещё не наступила. Запишите расход, когда он произойдёт', { error: true });
       dateInput.focus();
       return;
+    }
+    // За этот месяц по графику уже оплачено — переспрашиваем, прежде чем записать за следующий
+    if (loan && loanDueInfo && loanDueInfo.date.slice(0, 7) > todayISO().slice(0, 7)) {
+      const month = todayISO().slice(0, 7);
+      const paid = (await loanPayments(loan.id)).find((o) => o.date.slice(0, 7) === month || o.scheduledDate?.slice(0, 7) === month);
+      if (paid && !(await confirmDialog(`«${loan.name}»: уже оплачено ${formatDate(paid.date)}. Записать ещё одну оплату — за ${formatDate(loanDueInfo.date)}?`, 'Записать'))) return;
     }
     let photoId = existing?.photoId ?? null;
     try {

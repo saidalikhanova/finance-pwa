@@ -122,6 +122,48 @@ export async function updateOperation(id, input, db) {
  */
 export async function deleteOperation(id, db) {
   const d = db ?? (await getDb());
+  await removeAndReopen(id, d);
+  await reassignAdvance(d);
+}
+
+/**
+ * Если платёж месяца ждёт отметки, а оплата, сделанная в этом же месяце, засчитана
+ * за более поздний срок (платёж записали дважды и удалили первую запись), —
+ * переносит оплату на свободный срок, а поздний снова ждёт отметки.
+ * @param {IDBDatabase} [db]
+ * @returns {Promise<number>} сколько перенесено
+ */
+export async function reassignAdvance(db) {
+  const d = db ?? (await getDb());
+  /** @type {import('./planned.js').PlannedPayment[]} */
+  const open = (await getAll(d, 'planned')).filter((p) => p.recurringId && !p.done).sort((a, b) => (a.date < b.date ? -1 : 1));
+  let moved = 0;
+  for (const p of open) {
+    /** @type {Operation[]} */
+    const ops = await getAll(d, 'operations');
+    const op = ops
+      .filter((o) => o.recurringId === p.recurringId && o.scheduledDate && o.scheduledDate > p.date && o.date.slice(0, 7) === p.date.slice(0, 7))
+      .sort((a, b) => (/** @type {string} */ (a.scheduledDate) < /** @type {string} */ (b.scheduledDate) ? -1 : 1))[0];
+    if (!op) continue;
+    const later = /** @type {string} */ (op.scheduledDate);
+    const now = new Date().toISOString();
+    const empty = { done: false, operationId: null, receivedDate: null, receivedAmount: null };
+    /** @type {import('./planned.js').PlannedPayment[]} */
+    const linked = (await getAll(d, 'planned')).filter((x) => x.operationId === op.id);
+    if (linked.length) {
+      for (const x of linked) await put(d, 'planned', { ...x, ...empty, updatedAt: now });
+    } else {
+      await put(d, 'planned', { ...p, ...empty, id: `${p.recurringId}:${later}`, date: later, movedFrom: null, createdAt: now, updatedAt: now });
+    }
+    await put(d, 'planned', { ...p, done: true, operationId: op.id, receivedDate: op.date, receivedAmount: op.amount, updatedAt: now });
+    await put(d, 'operations', { ...op, scheduledDate: p.date, updatedAt: now });
+    moved++;
+  }
+  return moved;
+}
+
+/** @param {string} id @param {IDBDatabase} d */
+async function removeAndReopen(id, d) {
   const op = await getOne(d, 'operations', id);
   await remove(d, 'operations', id);
   // Если операция была отметкой «Получила» / «Оплатила» — платёж снова ждёт отметки

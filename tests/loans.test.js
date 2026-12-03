@@ -218,3 +218,27 @@ test('ручная операция закрывает ожидающий пла
   assert.equal(await autoLinkPayment(other, db), null);
   db.close();
 });
+
+test('платёж записан дважды и удалён первый: оплата переходит на текущий месяц', async () => {
+  const db = await fresh();
+  const s = await createSchedule({ name: 'Claude', type: 'expense', amount: 24_00, currency: 'EUR', categoryId: 'subs', period: 'monthly', startDate: '2026-12-03', confirm: true }, db);
+  await generateDue('2026-12-03', db);
+  const pay = async () => {
+    const cur = /** @type {any} */ (await getSchedule(s.id, db));
+    const due = /** @type {any} */ (await loanDue(cur, db));
+    const op = await createOperation({ type: 'expense', amount: 24_00, currency: 'EUR', date: '2026-12-03', categoryId: 'subs', recurringId: s.id, scheduledDate: due.date }, db);
+    await settleLoanPayment(cur, due, { operationId: op.id, date: op.date, amount: op.amount }, db);
+    return op;
+  };
+  const first = await pay();
+  const second = await pay();
+  assert.equal(second.scheduledDate, '2027-01-03', 'вторая запись ушла на январь');
+  await deleteOperation(first.id, db);
+  const planned = await listPlanned({ includeDone: true }, db);
+  assert.equal(planned.find((p) => p.date === '2026-12-03')?.operationId, second.id, 'декабрь оплачен оставшейся записью');
+  assert.equal(planned.find((p) => p.date === '2027-01-03')?.done, false, 'январь ждёт оплаты');
+  const due = await loanDue(/** @type {any} */ (await getSchedule(s.id, db)), db);
+  assert.equal(due?.date, '2027-01-03');
+  assert.equal((await listUpcoming('2027-01-01', '2027-01-31', db)).length, 1, 'январь не задвоился');
+  db.close();
+});

@@ -17,6 +17,12 @@ export async function loanStatus(s) {
   const [last] = await loanPayments(s.id);
   const lastText = last ? `последняя оплата ${formatDate(last.date)} — ${formatWhole(last.amount, last.currency)}` : '';
   if (!due) return { text: lastText || 'платежей по графику больше нет', late: false, canPay: false, due: null };
+  const month = today.slice(0, 7);
+  // За этот месяц уже оплачено, а следующий срок — позже: кнопку не показываем, чтобы не записать второй раз
+  if (last && due.date.slice(0, 7) > month && (last.date.slice(0, 7) === month || last.scheduledDate?.slice(0, 7) === month)) {
+    const verb = s.type === 'income' ? 'получено' : 'оплачено';
+    return { text: `${verb} ${formatDate(last.date)} — ${formatWhole(last.amount, last.currency)} · следующий срок ${formatDate(due.date)}`, late: false, canPay: false, due: due.date };
+  }
   const st = payStatus({ date: due.date, type: s.type }, today);
   return { text: [st.text, lastText].filter(Boolean).join(' · '), late: st.kind === 'overdue', canPay: true, due: due.date };
 }
