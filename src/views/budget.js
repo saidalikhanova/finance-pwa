@@ -180,9 +180,15 @@ export async function renderBudget(root) {
         : e ? `ожидается ${money(e.pending)}` : expectedBy.get(c.id)?.length ? 'поступления с датой — ниже' : 'план не задан';
       // Статус: не получено · получено частично · получено (сумма — факт месяца)
       const status = !f ? 'не получено' : orig && /** @type {number} */ (recMonth) < orig.amount ? 'получено частично' : 'получено';
-      const right = debt && debt.debt > 0
-        ? el('div', { class: 'row-amount' }, el('div', { class: 'warn' }, formatWhole(debt.debt, debt.currency)), el('div', { class: 'muted small' }, debt.daysLate ? `просрочено ${debt.daysLate} дн.` : 'должны'))
-        : el('div', { class: 'row-amount' }, el('div', { class: f ? 'income' : 'muted' }, money(f)), el('div', { class: `small ${f ? 'muted' : 'warn'}` }, status));
+      // Сверху всегда полученное за месяц; долг (за все месяцы) — отдельной подписанной строкой
+      const right = el('div', { class: 'row-amount' },
+        el('div', { class: f ? 'income' : 'muted' }, money(f)),
+        el('div', { class: `small ${f ? 'muted' : 'warn'}` }, status),
+        ...(debt && debt.debt > 0
+          ? [el('div', { class: 'small warn' }, `долг ${formatWhole(debt.debt, debt.currency)}`),
+             debt.daysLate ? el('div', { class: 'muted small' }, `просрочено ${debt.daysLate} дн.`) : null].filter((n) => n != null)
+          : []),
+      );
       // «+ Факт» — записать поступление; только пока зарплата за месяц не получена целиком (или есть долг)
       // и месяц уже начался (будущей датой записать нельзя)
       if (orig && month <= thisMonth && ((debt?.debt ?? 0) > 0 || /** @type {number} */ (recMonth) < orig.amount)) {
