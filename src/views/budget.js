@@ -4,7 +4,7 @@ import { formatMoney, formatWhole } from '../money.js';
 import { listCategories } from '../repo/categories.js';
 import { getBudget, listBudgetMonths, copyBudget, listAllLines, restoreToMonth } from '../repo/budgets.js';
 import { sumByCategory, todayISO, monthRange, listOperations } from '../repo/operations.js';
-import { effectiveLine, lineOriginal, incomeDebt, effectivePlanEur, convert } from '../income.js';
+import { effectiveLine, lineOriginal, incomeDebt, effectivePlanEur, convert, awaitingForMonth } from '../income.js';
 import { listPlanned } from '../repo/planned.js';
 import { incomeExpectations, expectedStatus, whenLabel } from '../expected.js';
 import { limitStatus, pluralDays } from '../limits.js';
@@ -180,6 +180,7 @@ export async function renderBudget(root) {
         : e ? `ожидается ${money(e.pending)}` : expectedBy.get(c.id)?.length ? 'поступления с датой — ниже' : 'план не задан';
       // Статус: не получено · получено частично · получено (сумма — факт месяца)
       const status = !f ? 'не получено' : orig && /** @type {number} */ (recMonth) < orig.amount ? 'получено частично' : 'получено';
+      const left = awaitingForMonth(debt, month);
       // Сверху всегда полученное за месяц; долг (за все месяцы) — отдельной подписанной строкой
       const right = el('div', { class: 'row-amount' },
         el('div', { class: f ? 'income' : 'muted' }, money(f)),
@@ -188,10 +189,11 @@ export async function renderBudget(root) {
           ? [el('div', { class: 'small warn' }, `долг ${formatWhole(debt.debt, debt.currency)}`),
              debt.daysLate ? el('div', { class: 'muted small' }, `просрочено ${debt.daysLate} дн.`) : null].filter((n) => n != null)
           : []),
+        f && left > 0 && debt ? el('div', { class: 'small muted' }, `за ${formatMonth(month).split(' ')[0].toLowerCase()} ждём ${formatWhole(left, debt.currency)}`) : null,
       );
       // «+ Факт» — записать поступление; только пока зарплата за месяц не получена целиком (или есть долг)
       // и месяц уже начался (будущей датой записать нельзя)
-      if (orig && month <= thisMonth && ((debt?.debt ?? 0) > 0 || /** @type {number} */ (recMonth) < orig.amount)) {
+      if (orig && month <= thisMonth && ((debt?.debt ?? 0) > 0 || left > 0 || /** @type {number} */ (recMonth) < orig.amount)) {
         const date = month === thisMonth ? today : `${month}-01`;
         right.append(el('a', { class: 'btn btn-small expected-btn', href: `#/add?type=income&category=${c.id}&currency=${orig.currency}&date=${date}` }, '+ Факт'));
       }

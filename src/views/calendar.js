@@ -5,7 +5,7 @@ import { el, avatar, formatDate, currentMonth } from '../ui.js';
 import { formatMoney, formatWhole, toEurCents } from '../money.js';
 import { money } from '../display.js';
 import { monthEvents } from '../calendar-events.js';
-import { effectiveLine, lineOriginal, incomeDebt, convert } from '../income.js';
+import { effectiveLine, lineOriginal, incomeDebt, convert, awaitingForMonth } from '../income.js';
 import { isLoanCategory } from '../loans.js';
 import { payStatus, markLabel } from '../pay-status.js';
 import { listAllLines } from '../repo/budgets.js';
@@ -52,7 +52,7 @@ export async function loadMonth(month) {
     const orig = eff ? lineOriginal(eff.line) : null;
     const debt = incomeDebt({ lines, ops, upTo: month, rateNow: rate, today, terms: category });
     const recMonth = orig ? ops.filter((o) => o.date.slice(0, 7) === month).reduce((s, o) => s + (o.currency === orig.currency ? o.amount : (convert(o.amount, o.currency, orig.currency, o.rate ?? rate) ?? 0)), 0) : 0;
-    const settled = Boolean(orig) && (debt?.debt ?? 0) <= 0 && recMonth >= /** @type {number} */ (orig?.amount);
+    const settled = Boolean(orig) && (debt?.debt ?? 0) <= 0 && awaitingForMonth(debt, month) === 0 && recMonth >= /** @type {number} */ (orig?.amount);
     return { category, lines, settled };
   });
   const reps = await listRepayments();

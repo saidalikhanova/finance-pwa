@@ -156,3 +156,14 @@ test('бюджет: «Убрать из бюджета месяца» — дру
   assert.ok(!(await get('2026-10', 'empty', db))?.hidden, 'новый план возвращает категорию в месяц');
   db.close();
 });
+
+test('доход: полученное закрывает старый долг — выплата текущего месяца ещё ждётся', async () => {
+  const { incomeDebt, awaitingForMonth } = await import('../src/income.js');
+  const line = /** @type {any} */ ({ id: '2026-10:p', month: '2026-10', categoryId: 'p', planned: 60000, plannedCurrency: 'EUR', plannedOriginal: 60000, repeat: true, limit: null, updatedAt: '' });
+  const op = (amount) => /** @type {any} */ ({ type: 'income', date: '2026-12-05', amount, currency: 'EUR', amountEur: amount, categoryId: 'p', rate: null });
+  const calc = (ops) => incomeDebt({ lines: [line], ops, upTo: '2026-12', rateNow: null, today: '2026-12-05', terms: { payDay: 10 } });
+  assert.equal(awaitingForMonth(calc([op(120000)]), '2026-12'), 60000, '1200 ушли на октябрь и ноябрь');
+  assert.equal(awaitingForMonth(calc([op(150000)]), '2026-12'), 30000, 'часть декабря получена заранее');
+  assert.equal(awaitingForMonth(calc([op(180000)]), '2026-12'), 0, 'всё получено');
+  assert.equal(awaitingForMonth(calc([]), '2026-11'), 0, 'срок прошёл — это долг, а не ожидание');
+});

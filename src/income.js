@@ -144,6 +144,21 @@ export function incomeDebt(p) {
 }
 
 /**
+ * Сколько ещё ждать за месяц, срок выплаты которого не наступил. Полученные деньги
+ * сначала закрывают более ранние месяцы, поэтому «получено в декабре» может быть
+ * долгом за прошлое, а декабрьская выплата — ещё впереди.
+ * @param {{ months: DebtMonth[], received: number } | null} debt
+ * @param {string} month
+ * @returns {number} в валюте долга
+ */
+export function awaitingForMonth(debt, month) {
+  const row = debt?.months.find((m) => m.month === month);
+  if (!debt || !row || !row.pending) return 0;
+  const plans = debt.months.filter((m) => m.month <= month).reduce((s, m) => s + m.plan, 0);
+  return Math.min(row.plan, Math.max(0, plans - debt.received));
+}
+
+/**
  * План категории на месяц в центах евро (для итогов бюджета).
  * @param {BudgetLine[]} lines
  * @param {string} month

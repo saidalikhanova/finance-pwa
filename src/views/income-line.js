@@ -10,7 +10,7 @@ const formatMoney = (a, c) => fmtMoney(a, c).replace(/,00(?=\u00a0)/, '');
 import { setBudgetLine, listCategoryLines, removeFromMonth, restoreToMonth } from '../repo/budgets.js';
 import { createOperation, listOperations, monthRange, todayISO } from '../repo/operations.js';
 import { suggestRate, saveRate } from '../repo/rates.js';
-import { effectiveLine, lineOriginal, incomeDebt } from '../income.js';
+import { effectiveLine, lineOriginal, incomeDebt, awaitingForMonth } from '../income.js';
 import { currencyControls } from './currency-input.js';
 import { budgetState, expectedRow } from './budget.js';
 
@@ -85,7 +85,9 @@ export async function renderIncomeLine(root, category, month) {
 
     // --- Одна карточка: кто платит · план · получено · долг
     const recMonth = orig ? monthOps.reduce((sum, o) => sum + (o.currency === orig.currency ? o.amount : o.amount), 0) : 0;
-    const needMore = orig && ((debt?.debt ?? 0) > 0 || recMonth < orig.amount);
+    // Выплата за этот месяц ещё впереди (полученное ушло на долг за прошлые месяцы)
+    const left = awaitingForMonth(debt, month);
+    const needMore = orig && ((debt?.debt ?? 0) > 0 || recMonth < orig.amount || left > 0);
     const toggle = (/** @type {HTMLElement} */ panel) => el('button', { class: 'link-btn', type: 'button', style: 'padding:0', onclick: () => { panel.hidden = !panel.hidden; } }, 'изменить');
     const line = (/** @type {string} */ label, /** @type {Node | string} */ value, /** @type {Node | null} */ action) =>
       el('div', { class: 'kv-row' }, el('span', { class: 'muted small' }, label), el('span', { class: 'kv-value' }, value), action);
@@ -96,9 +98,10 @@ export async function renderIncomeLine(root, category, month) {
       planPanel,
       // Статус: «не получено» (пока ничего нет), иначе сумма; «+ Факт» — записать поступление (месяц должен начаться)
       line(`Получено в ${monthIn}`,
-        !monthOps.length ? el('span', { class: 'warn' }, 'не получено') : orig ? `${formatMoney(recMonth, orig.currency)}${needMore ? ' · частично' : ''}` : `${monthOps.length} поступл.`,
+        !monthOps.length ? el('span', { class: 'warn' }, 'не получено') : orig ? `${formatMoney(recMonth, orig.currency)}${recMonth < orig.amount ? ' · частично' : ''}` : `${monthOps.length} поступл.`,
         (needMore || !orig) && month <= thisMonth ? el('button', { class: 'btn btn-small', type: 'button', onclick: () => { recPanel.hidden = !recPanel.hidden; recAmount.focus(); } }, '+ Факт') : null),
       recPanel,
+      monthOps.length && left > 0 && debt ? el('p', { class: 'warn small', style: 'margin:4px 0' }, `Выплата за ${formatMonth(month).toLowerCase()} ещё не получена: ${formatMoney(left, debt.currency)}.`) : null,
     );
     if (monthOps.length) {
       const list = el('div', { class: 'list', style: 'margin:4px 0 8px' });
